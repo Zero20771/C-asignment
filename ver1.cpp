@@ -1,6 +1,7 @@
 #include <iostream>
 #include <string>
 #include <cstring>
+#include <vector>
 
 using namespace std;
 
@@ -19,6 +20,26 @@ string roleToString(Role r) {
     }
 }
 
+enum Action {
+    ACTION_VIEW_ALL = 0,
+    ACTION_CREATE_FOR_OTHERS = 1,
+    ACTION_EDIT_OTHERS = 2,
+    ACTION_DELETE_OTHERS = 3,
+    ACTION_COUNT = 4
+};
+
+const int ROLE_COUNT = 3;
+
+bool permissionMatrix[ROLE_COUNT][ACTION_COUNT] = {
+    {  true,    true,            true,       true  },
+    {  true,    false,           false,      false },
+    {  false,   false,           false,      false }
+};
+
+bool hasPermission(Role role, Action action) {
+    return permissionMatrix[role][action];
+}
+
 struct User {
     string id;
     string username;
@@ -35,24 +56,23 @@ bool isValidEmail(const string& email) {
 const int MAX_USERS = 100;
 
 struct UserModule {
-    User users[MAX_USERS];
-    int  userCount;
-    int  nextId;
+    vector<User> users;
+    int          nextId;
 
-    UserModule() : userCount(0), nextId(1) {}
+    UserModule() : nextId(1) {}
 
     int findIndexByUsername(const string& username, bool includeInactive = false) {
-        for (int i = 0; i < userCount; i++) {
+        for (size_t i = 0; i < users.size(); i++) {
             if (users[i].username == username) {
-                if (users[i].active || includeInactive) return i;
+                if (users[i].active || includeInactive) return static_cast<int>(i);
             }
         }
         return -1;
     }
 
     int findIndexById(const string& id) {
-        for (int i = 0; i < userCount; i++) {
-            if (users[i].id == id) return i;
+        for (size_t i = 0; i < users.size(); i++) {
+            if (users[i].id == id) return static_cast<int>(i);
         }
         return -1;
     }
@@ -63,7 +83,7 @@ struct UserModule {
 
     bool createAccountWithRole(const string& username, const string& password,
                                 const string& email, Role role) {
-        if (userCount >= MAX_USERS) {
+        if (static_cast<int>(users.size()) >= MAX_USERS) {
             cout << "[Error] User storage is full.\n";
             return false;
         }
@@ -89,25 +109,10 @@ struct UserModule {
         u.role     = role;
         u.active   = true;
 
-        users[userCount++] = u;
+        users.push_back(u);
         cout << "[OK] Account created: " << username
              << " (email: " << email
              << ", role: " << roleToString(role) << ", id: " << u.id << ")\n";
-        return true;
-    }
-
-    bool login(const string& username, const string& password) {
-        int idx = findIndexByUsername(username);
-        if (idx == -1) {
-            cout << "[Login Failed] User not found or inactive.\n";
-            return false;
-        }
-        if (users[idx].password != password) {
-            cout << "[Login Failed] Incorrect password.\n";
-            return false;
-        }
-        cout << "[Login OK] Welcome " << users[idx].username
-             << " (" << roleToString(users[idx].role) << ")\n";
         return true;
     }
 
@@ -125,6 +130,7 @@ struct UserModule {
              << " (" << roleToString(users[idx].role) << ")\n";
         return users[idx].id;
     }
+
 
     bool editAccount(const string& id, const string& newUsername, const string& newPassword,
                       const string& newEmail, Role newRole) {
@@ -157,6 +163,18 @@ struct UserModule {
         return true;
     }
 
+
+    bool editOwnAccount(const string& id, const string& newUsername, const string& newPassword,
+                         const string& newEmail) {
+        int idx = findIndexById(id);
+        if (idx == -1 || !users[idx].active) {
+            cout << "[Error] Account id " << id << " not found.\n";
+            return false;
+        }
+        Role lockedRole = users[idx].role; // role cannot change via self-edit
+        return editAccount(id, newUsername, newPassword, newEmail, lockedRole);
+    }
+
     bool deleteAccount(const string& id) {
         int idx = findIndexById(id);
         if (idx == -1 || !users[idx].active) {
@@ -170,7 +188,7 @@ struct UserModule {
 
     void listAccounts() {
         cout << "\n--- User List ---\n";
-        for (int i = 0; i < userCount; i++) {
+        for (size_t i = 0; i < users.size(); i++) {
             if (!users[i].active) continue;
             cout << "ID: " << users[i].id
                  << " | Username: " << users[i].username
@@ -205,7 +223,7 @@ struct UserModule {
             cout << "[Error] Account id " << id << " not found.\n";
             return;
         }
-        if (users[idx].role == ROLE_ADMIN) {
+        if (hasPermission(users[idx].role, ACTION_VIEW_ALL)) {
             listAccounts();
         } else {
             printOwnInfo(id);
@@ -217,10 +235,25 @@ void clearScreen() {
     cout << "\033[2J\033[1;1H";
 }
 
+void printBanner() {
+    cout << R"(
+888   |      e      ,d88~~\ 888~~\  888 888b    |       888   |            d8             888 
+888___|     d8b     8888    888   | 888 |Y88b   |       888___|  e88~-_  _d88__  e88~~8e  888 
+888   |    /Y88b    `Y88b   888 _/  888 | Y88b  |       888   | d888   i  888   d888  88b 888 
+888   |   /  Y88b    `Y88b, 888  \  888 |  Y88b |       888   | 8888   |  888   8888__888 888 
+888   |  /____Y88b     8888 888   | 888 |   Y88b|       888   | Y888   '  888   Y888    , 888 
+888   | /      Y88b \__88P' 888__/  888 |    Y888       888   |  "88_-~   "88_/  "88___/  888 
+)" << endl;
+}
+
 string prompt(const string& label) {
     cout << label;
     string value;
     getline(cin, value);
+    if (!cin) {
+        cout << "\n[Input closed] Exiting.\n";
+        exit(0);
+    }
     return value;
 }
 
@@ -239,6 +272,7 @@ Role promptRole() {
     if (choice == "2") return ROLE_EMPLOYEE;
     return ROLE_CUSTOMER;
 }
+
 
 void handleRegister(UserModule& module) {
     cout << "\n=== Register New Account ===\n";
@@ -259,18 +293,50 @@ void handleAdminCreateAccount(UserModule& module) {
     pause();
 }
 
+void handleEditOtherAccount(UserModule& module) {
+    cout << "\n=== Edit Another Account ===\n";
+    module.listAccounts();
+    string targetId = prompt("Enter the ID of the account to edit: ");
+    cout << "(Leave a field blank to keep it unchanged)\n";
+    string newUsername = prompt("New username: ");
+    string newPassword = prompt("New password: ");
+    string newEmail    = prompt("New email: ");
+    cout << "New role:\n";
+    Role newRole = promptRole();
+    module.editAccount(targetId, newUsername, newPassword, newEmail, newRole);
+    pause();
+}
+
+void handleDeleteOtherAccount(UserModule& module) {
+    cout << "\n=== Delete Another Account ===\n";
+    module.listAccounts();
+    string targetId = prompt("Enter the ID of the account to delete: ");
+    string confirm = prompt("Are you sure? (y/n): ");
+    if (confirm == "y" || confirm == "Y") {
+        module.deleteAccount(targetId);
+    }
+    pause();
+}
+
+
 void handleLoggedInMenu(UserModule& module, const string& userId) {
-    bool isAdmin = (module.getRole(userId) == ROLE_ADMIN);
+    Role callerRole = module.getRole(userId);
+    bool canViewAll      = hasPermission(callerRole, ACTION_VIEW_ALL);
+    bool canCreateOthers = hasPermission(callerRole, ACTION_CREATE_FOR_OTHERS);
+    bool canEditOthers   = hasPermission(callerRole, ACTION_EDIT_OTHERS);
+    bool canDeleteOthers = hasPermission(callerRole, ACTION_DELETE_OTHERS);
+
     bool loggedIn = true;
     while (loggedIn) {
         cout << "\n=== Account Menu ===\n";
-        cout << "1. View my info\n";
+        cout << (canViewAll ? "1. View all User Info\n" : "1. View my info\n");
         cout << "2. Edit my account\n";
         cout << "3. Delete my account\n";
         cout << "4. Logout\n";
-        if (isAdmin) {
-            cout << "5. Create account (choose role)\n";
-        }
+        if (canCreateOthers) cout << "5. Create account (choose role)\n";
+        if (canEditOthers)   cout << "6. Edit another account\n";
+        if (canDeleteOthers) cout << "7. Delete another account\n";
+
         string choice = prompt("Choose an option: ");
 
         if (choice == "1") {
@@ -280,7 +346,7 @@ void handleLoggedInMenu(UserModule& module, const string& userId) {
             string newUsername = prompt("New username: ");
             string newPassword = prompt("New password: ");
             string newEmail    = prompt("New email: ");
-            module.editAccount(userId, newUsername, newPassword, newEmail, ROLE_CUSTOMER);
+            module.editOwnAccount(userId, newUsername, newPassword, newEmail);
         } else if (choice == "3") {
             string confirm = prompt("Are you sure? (y/n): ");
             if (confirm == "y" || confirm == "Y") {
@@ -290,8 +356,12 @@ void handleLoggedInMenu(UserModule& module, const string& userId) {
         } else if (choice == "4") {
             cout << "Logged out.\n";
             loggedIn = false;
-        } else if (isAdmin && choice == "5") {
+        } else if (canCreateOthers && choice == "5") {
             handleAdminCreateAccount(module);
+        } else if (canEditOthers && choice == "6") {
+            handleEditOtherAccount(module);
+        } else if (canDeleteOthers && choice == "7") {
+            handleDeleteOtherAccount(module);
         } else {
             cout << "Invalid option.\n";
         }
@@ -325,6 +395,7 @@ int main() {
     module.createAccountWithRole("admin", "adminPass", "admin@example.com", ROLE_ADMIN);
 
     clearScreen();
+    printBanner();
 
     bool running = true;
     while (running) {
