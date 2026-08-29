@@ -3,7 +3,6 @@
 #include <string>
 #include <iomanip>
 #include <cctype>
-
 using namespace std;
 
 const int MAXROOMS = 200;
