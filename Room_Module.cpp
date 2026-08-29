@@ -365,6 +365,7 @@ void listAllRooms(const vector<Room>& rooms)
     cout << "Total rooms: " << rooms.size() << endl;
 }
 
+//list all available rooms
 void listAvailableRooms(const vector<Room>& rooms)
 {
     bool found = false;
@@ -395,6 +396,72 @@ void listAvailableRooms(const vector<Room>& rooms)
         cout << "No available rooms found.\n";
     }
 }
+
+
+//list Room by Types, used in customer booking ui
+void listRoomsByType(const vector<Room>& rooms, string roomType)
+{
+    bool found = false;
+
+    printTitle("ROOM LIST BY TYPE");
+
+    if (rooms.empty())
+    {
+        cout << "No room records found.\n";
+        return;
+    }
+
+    printRoomHeader();
+
+    for (const Room& room : rooms)
+    {
+        if (room.roomType == roomType)
+        {
+            printRoomRow(room);
+            found = true;
+        }
+    }
+
+    printLine('-');
+
+    if (!found)
+    {
+        cout << "No room found with this room type.\n";
+    }
+}
+//list all available rooms by type, used in customer booking ui
+void listAvailableRoomsByType(const vector<Room>& rooms, string roomType)
+{
+    bool found = false;
+
+    printTitle("AVAILABLE ROOM LIST BY TYPE");
+
+    if (rooms.empty())
+    {
+        cout << "No room records found.\n";
+        return;
+    }
+
+    printRoomHeader();
+
+    for (const Room& room : rooms)
+    {
+        if (room.roomType == roomType && room.roomStatus == "Available")
+        {
+            printRoomRow(room);
+            found = true;
+        }
+    }
+
+    printLine('-');
+
+    if (!found)
+    {
+        cout << "No available room found with this room type.\n";
+    }
+}
+
+
 
 //Search Room
 
@@ -945,7 +1012,7 @@ void loadSampleRooms(vector<Room>& rooms)
     rooms.push_back(r3);
 }
 
-//Room Management Menu
+//Room Management Menu (used in Admin function)
 
 void roomManagementMenu(vector<Room>& rooms)
 {
